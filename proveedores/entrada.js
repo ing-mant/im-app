@@ -38,20 +38,56 @@
       if (deGoogle && e.data && e.data.im === 'listo') quitar();
     });
   }
-  // ---- instalación como app ----
-  var inst = document.getElementById('inst'), instB = document.getElementById('instB'), instS = document.getElementById('instS'), pedirInst = null;
-  function no() { try { return !!localStorage.getItem('prov:instNo'); } catch (e) { return false; } }
-  function mostrar() { if (!instalada && tok) inst.classList.add('on'); }
+  // ---- instalación como app (v2, 10-12-2026) ----
+  // Antes el aviso en Android solo salía si Chrome lanzaba «beforeinstallprompt», cosa que no pasa al abrir el enlace dentro de WhatsApp,
+  // en Samsung Internet u otros navegadores; y una ✕ lo apagaba para siempre. Ahora sale siempre que la app no esté instalada,
+  // con el botón o las instrucciones que sirven en ese navegador.
+  var inst = document.getElementById('inst'), instB = document.getElementById('instB'), instS = document.getElementById('instS'), instT = inst.querySelector('b'), pedirInst = null;
+  var stI = document.createElement('style'); stI.textContent = '#inst{flex-wrap:wrap;align-items:flex-start}#inst div{flex:1 1 0}#inst #instB{order:3;flex:1 1 100%;margin-left:52px}';
+  document.head.appendChild(stI);
+  var ua = navigator.userAgent, esAndroid = /Android/i.test(ua);
+  var enAppAjena = /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\/|; wv\)/.test(ua);   // navegador interno de WhatsApp, Facebook, etc.
+  var esChromeAndroid = esAndroid && /Chrome\//.test(ua) && !/SamsungBrowser|MiuiBrowser|HuaweiBrowser|OPR\/|EdgA|Firefox|YaBrowser|UCBrowser/.test(ua) && !enAppAjena;
+  var esSafariIOS = esIOS && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) && !enAppAjena;
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  // La ✕ lo esconde por 2 días; si llega un enlace nuevo por WhatsApp, vuelve a aparecer.
+  function no() { if (ls('prov:instalada')) return true; var t = +ls('prov:instNo') || 0; return !m && Date.now() - t < 2 * 864e5; }
+  function mostrar() { if (!instalada && tok && !no()) inst.classList.add('on'); }
+  function enChrome() {   // abre esta misma página (con el enlace personal) en Chrome, donde sí se puede instalar
+    var dir = location.host + location.pathname + '#p=' + tok;
+    location.href = 'intent://' + dir + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + dir) + ';end';
+  }
+  function modoManual() {
+    if (esIOS) {
+      instB.hidden = true;
+      instT.textContent = 'Instala el portal en tu iPhone';
+      instS.textContent = esSafariIOS
+        ? 'Toca Compartir (cuadrado con flecha ↑, abajo) → «Agregar a inicio» → Agregar.'
+        : 'Abre este enlace en Safari (menú ⋯ o brújula → «Abrir en Safari») y ahí toca Compartir ↑ → «Agregar a inicio».';
+      return;
+    }
+    if (esAndroid) {
+      instT.textContent = 'Instala el portal en tu teléfono';
+      if (esChromeAndroid) { instS.textContent = 'Toca el menú ⋮ (arriba a la derecha) → «Instalar aplicación» o «Agregar a pantalla de inicio». Si estás dentro de WhatsApp, primero ⋮ → «Abrir en Chrome».'; instB.hidden = true; return; }
+      instS.textContent = 'Toca «Abrir en Chrome» y ahí aparecerá el botón Instalar.'; instB.textContent = 'Abrir en Chrome';
+      instB.hidden = false; instB.onclick = enChrome;
+      return;
+    }
+    instB.hidden = true; instS.textContent = 'En Chrome o Edge: ícono de instalar en la barra de direcciones (o menú ⋮ → «Instalar»).';
+  }
   if ('serviceWorker' in navigator && !esIOS) navigator.serviceWorker.register('sw.js').catch(function () {});
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); pedirInst = e; if (!no()) mostrar(); });
-  instB.addEventListener('click', function () {
-    if (pedirInst) { pedirInst.prompt(); pedirInst.userChoice.then(function () { inst.classList.remove('on'); pedirInst = null; }); return; }
-    if (esIOS) { instS.textContent = 'En Safari: toca Compartir (cuadrado con flecha) → «Agregar a inicio» → Agregar.'; instB.hidden = true; return; }
-    instS.textContent = 'En Chrome: menú ⋮ → «Instalar aplicación» (o «Agregar a pantalla de inicio»).'; instB.hidden = true;
+  // Chrome ofrece su propia instalación: se usa el botón «Instalar» directo
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault(); pedirInst = e;
+    instT.textContent = 'Instalar como app'; instS.textContent = 'Queda en tu pantalla de inicio con el ícono I+M.';
+    instB.textContent = 'Instalar'; instB.hidden = false;
+    instB.onclick = function () { pedirInst.prompt(); pedirInst.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { inst.classList.remove('on'); ls('prov:instalada', '1'); } pedirInst = null; modoManual(); }); };
+    mostrar();
   });
-  document.getElementById('instX').addEventListener('click', function () { inst.classList.remove('on'); try { localStorage.setItem('prov:instNo', '1'); } catch (e) {} });
-  window.addEventListener('appinstalled', function () { inst.classList.remove('on'); });
-  if (esIOS && !instalada && !no()) setTimeout(mostrar, 1500);
+  document.getElementById('instX').addEventListener('click', function () { inst.classList.remove('on'); ls('prov:instNo', String(Date.now())); });
+  window.addEventListener('appinstalled', function () { inst.classList.remove('on'); ls('prov:instalada', '1'); });
+  // Si en 2,5 s Chrome no ofreció su instalación (WhatsApp, Samsung, iPhone…), sale igual el aviso con lo que corresponde
+  if (!instalada) setTimeout(function () { if (!pedirInst) { modoManual(); mostrar(); } }, 2500);
   // ---- v5.04: la pantalla no se «sube» al escribir (iPad/iPhone): la página nunca queda corrida y el portal ocupa siempre lo visible ----
   var vv = window.visualViewport, raiz = document.documentElement, vT1 = null, vT2 = null, vT3 = null;
   function vistaAjustar() {
