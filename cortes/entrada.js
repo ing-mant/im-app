@@ -1,7 +1,9 @@
-// Página de acceso personal (v1.1, 22/12/26). Solo muestra la página del servidor; aquí no hay datos ni claves.
+// Página de acceso personal (v1.2, 22/12/26). Solo muestra la página del servidor; aquí no hay datos ni claves.
 // La llave que autoriza un computador fijo se guarda en este navegador y solo se le entrega a la página de Google que está adentro.
 (function () {
   var URL_ = 'https://script.google.com/macros/s/AKfycbwx5dVRtiMdf1LwXNkhXkhAoQt-VVjq6vHr4d5jpD7unWbl6t6mJLILWZUEeo97Dxht3A/exec?cortes=1', K = 'imCortesEq';
+  // #a=<firma>: administración de Damián; se borra de la dirección apenas se lee y no viaja a GitHub
+  var h = /^#a=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(location.hash); if (h) { URL_ = URL_.replace('cortes=1', 'd=' + h[1] + '&s=' + h[2]); history.replaceState(null, '', location.pathname); }
   if (window.top !== window.self) { document.body.textContent = 'Esta página no se puede mostrar dentro de otra.'; return; }
   var st = document.createElement('style'); st.textContent = 'html,body{margin:0;height:100%;overflow:hidden;background:#24585e;color:#fff;font:18px system-ui,sans-serif}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f3f4f2}#c{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;padding:20px;background:#24585e}#c.off{display:none}button{font:inherit;font-weight:700;padding:12px 22px;border:0;border-radius:12px;background:#7cc4c8;color:#17383c}';
   document.head.appendChild(st);
