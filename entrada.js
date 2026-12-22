@@ -91,14 +91,19 @@ document.body.innerHTML="<iframe id=\"app\" title=\"I+M Mantenci\u00f3n\" allow=
   // Face ID entrega una llave (extensión PRF de WebAuthn) que la app usa para abrir la clave guardada cifrada en este equipo.
   // Aquí no se guarda ninguna clave: solo se pide Face ID y se le pasa la llave a la app de Google que lo pidió.
   // v6.43 (22-12-2026): también huella en Android. La app decide a quién se la ofrece; en Android solo a Damián.
-  var esAnd = !esIOS && /Android/i.test(navigator.userAgent), FT = esIOS ? 'Face ID' : 'huella', FL = esIOS ? 'Face ID' : 'la huella', EQ = esIOS ? 'iPad' : 'teléfono';
+  var esAnd = !esIOS && /Android/i.test(navigator.userAgent), esWin = !esIOS && !esAnd && /Windows/i.test(navigator.userAgent),
+    FT = esIOS ? 'Face ID' : esWin ? 'PIN' : 'huella', FL = esIOS ? 'Face ID' : esWin ? 'el PIN' : 'la huella', EQ = esIOS ? 'iPad' : esWin ? 'computador' : 'teléfono';
   var fidCap = Promise.resolve(false);
+  // v6.47: Windows sin lector biométrico: sirve el PIN (Windows Hello o Administrador de contraseñas de Google). No se pregunta antes si hay
+  // Windows Hello, porque la llave de Google funciona sin él; si nada sirve, al activarlo se avisa y el patrón sigue.
+  if (esWin && window.PublicKeyCredential) fidCap = Promise.resolve(true);
   if ((esIOS || esAnd) && window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
     try { fidCap = PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; }); } catch (x) {}
   }
   var fidBox = document.getElementById('fid'), fidB = document.getElementById('fidB'), fidT = document.getElementById('fidT'), fidE = document.getElementById('fidE');
   var fidReq = null, fidN = document.getElementById('fidN'), fidR = document.getElementById('fidR');
   fidR.textContent = 'Activar ' + FL + ' de nuevo';
+  if (esWin) fidB.querySelector('svg').innerHTML = '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'; // candado
   if (esAnd) fidB.querySelector('svg').innerHTML = '<path d="M5 8.5a8 8 0 0 1 14 0M4 13a8 8 0 0 1 16 0v2M8 19.5c-.7-1.8-1-4-1-6.5a5 5 0 0 1 10 0c0 2.5.2 4 .6 5.5M12 13c0 3 .3 5.5 1.3 8"/>'; // huella
   function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
   function ub64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
@@ -107,7 +112,7 @@ document.body.innerHTML="<iframe id=\"app\" title=\"I+M Mantenci\u00f3n\" allow=
     fidReq = { n: m.n, modo: m.modo === 'activar' ? 'activar' : 'entrar', nombre: String(m.nombre || '').slice(0, 60), id: m.id || '', salt: m.salt || '', src: src, org: org };
     fidT.textContent = m.texto || FT; fidE.textContent = ''; fidB.disabled = false; fidR.hidden = true; fidBox.classList.add('on');
     // al activar: la llave debe quedar en el llavero de Apple (Contraseñas); guardada en Chrome se puede perder al sincronizar
-    fidN.textContent = fidReq.modo === 'activar' ? (esIOS ? 'Si el iPad pregunta dónde guardar la llave de acceso, elige «Contraseñas».' : 'Si el teléfono pregunta dónde guardar la llave de acceso, elige «Google».') : '';
+    fidN.textContent = fidReq.modo === 'activar' ? (esIOS ? 'Si el iPad pregunta dónde guardar la llave de acceso, elige «Contraseñas».' : esWin ? 'Si pregunta dónde guardar la llave, elige «Administrador de contraseñas de Google» o «Windows Hello». Puedes usar el PIN.' : 'Si el teléfono pregunta dónde guardar la llave de acceso, elige «Google».') : '';
     fidReq.auto = 0;
     // v4.70: al entrar se pide Face ID solo, sin tocar el botón (un toque menos). Si Safari no lo permite sin toque, queda el botón.
     if (fidReq.modo === 'entrar' && document.visibilityState === 'visible') setTimeout(function () { fidIniciar(true); }, 150);
