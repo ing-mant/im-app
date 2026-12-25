@@ -13,7 +13,7 @@ document.body.innerHTML="<iframe id=\"app\" title=\"I+M Mantenci\u00f3n\" allow=
   var appWin = null, conPing = false, tCarga = null, nPing = 0, esperaPong = null, ocultaDesde = 0;
   // ---- v6.74 (25-12-2026): apertura rápida ----
   // El código de la app (2,7 MB) casi nunca cambia y se bajaba en cada apertura. Ahora queda guardado aquí (solo el código: ningún dato del hotel) y a
-  // Google se le pide la página liviana con «&c=<revisión>». Google manda la huella del código vigente y el cargador la comprueba antes de usarlo; si
+  // Google se le pide la página liviana con «&cod=<revisión>» (Google reserva «c» y «sid»: con ellos responde error). Google manda la huella del código vigente y el cargador la comprueba antes de usarlo; si
   // algo no calza o falta, se borra la copia y se pide la página completa, como siempre.
   var COD = '', ligera = false, sinLigera = false, viva = false, cargo = false, intentos = 0, tVivo = null, tLenta = null;
   try { COD = localStorage.getItem('codRev') || ''; } catch (x) {}
@@ -44,11 +44,11 @@ document.body.innerHTML="<iframe id=\"app\" title=\"I+M Mantenci\u00f3n\" allow=
 cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return; } // el marco se fue a otra parte: se repone
       if (!viva) tVivo = setTimeout(function () { if (!viva && n === fr) reintentar(); }, 2500);
     });
-    n.src = APP + (ligera ? '&c=' + COD : ''); fr.parentNode.replaceChild(n, fr); fr = n;
+    n.src = APP + (ligera ? '&cod=' + COD : ''); fr.parentNode.replaceChild(n, fr); fr = n;
   }
   function reintentar() {
     if (++intentos > 3) { rendirse(); return; }
-    if (viva) sinLigera = true; // respondió pero no terminó de abrir: la próxima va completa
+    if (viva || ligera) sinLigera = true; // la liviana falló o no terminó de abrir: la próxima va completa, con el mismo marco
     else if (!otroMarco() && intentos > 1) { rendirse(); return; }
     lanzar('Conectando con Google…');
   }
