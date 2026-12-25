@@ -11,11 +11,11 @@ self.addEventListener('fetch', function (e) {
   e.respondWith(fetch(e.request).then(function (r) { var cp = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, cp); }); return r; }).catch(function () { return caches.match(e.request); }));
 });
 
-// v6.74: primero la red (así un arreglo llega al tiro), pero si no contesta en 0,8 s se usa la copia guardada y la nueva queda para la próxima apertura.
+// v6.74: primero la red (así un arreglo llega al tiro), pero si no contesta en 0,3 s se usa la copia guardada y la nueva queda para la próxima apertura.
 function rapido(req, clave) {
   return caches.open(CACHE).then(function (c) {
     var red = fetch(req.url, { cache: 'no-store' }).then(function (r) { if (r.ok) c.put(clave, r.clone()); return r; });
-    var espera = new Promise(function (res) { setTimeout(res, 800); }).then(function () { return c.match(clave); }).then(function (r) { return r || red; });
+    var espera = new Promise(function (res) { setTimeout(res, 300); }).then(function () { return c.match(clave); }).then(function (r) { return r || red; });
     return Promise.race([red.catch(function () { return c.match(clave).then(function (r) { return r || Response.error(); }); }), espera]);
   });
 }
