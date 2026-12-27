@@ -133,7 +133,7 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
     if (deGoogle && cam && e.source === cam.src && e.data.im === 'cam-cerrar') camCerrar();
     if (cam && e.origin === location.origin && e.source === cam.fr.contentWindow && e.data) {
       if (e.data.im === 'ar-lista') { camPasa({ im: 'cam-datos', d: cam.d }); camAvisa({ e: 'ok' }); }
-      if (e.data.im === 'ar-ev' && /^(cerrar|ficha|falla)$/.test(e.data.e)) camAvisa({ e: e.data.e, id: e.data.id, n: e.data.n, que: e.data.que, det: e.data.det });
+      if (e.data.im === 'ar-ev' && /^(cerrar|ficha|falla|estado)$/.test(e.data.e)) camAvisa({ e: e.data.e, id: e.data.id, n: e.data.n, que: e.data.que, det: e.data.det });
     }
     if (deGoogle && e.data && e.data.im === 'vp') { vistaRevisar(); } // la app avisa que se está escribiendo
   });
