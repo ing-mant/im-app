@@ -18,9 +18,20 @@ var EQ = {
   3: { n: 'Bomba', tipo: 'giro', i: 2, E: [
     { b: 'Operando', k: 'ok', t: 'Operando', val: '6,8 A', gira: 1, D: [['Corriente', '6,8 A'], ['Lo habitual', '6,7 A']] },
     { b: 'Detenida', k: 'mal', t: 'Motor detenido', val: '0 A', gira: 0, D: [['Corriente', '0 A'], ['Lo habitual', '6,7 A']] },
-    { b: 'Sin dato', k: 'nd', t: 'Sin dato reciente', val: '—', gira: 0, viejo: 1, D: [['Corriente', '—']] }] }
+    { b: 'Sin dato', k: 'nd', t: 'Sin dato reciente', val: '—', gira: 0, viejo: 1, D: [['Corriente', '—']] }] },
+  4: { n: 'Tablero', tipo: 'tab', i: 0, E: [], C: [ // eq = equipo que alimenta: su estado se ve también aquí
+    { n: '1', b: 'Extractor', eq: 1 }, { n: '2', b: 'Control del boiler', eq: 2 }, { n: '3', b: 'Bomba', eq: 3 },
+    { n: '4', b: 'Luces de la sala', k: 'ok', t: 'Con energía' }, { n: '5', b: 'Enchufes', k: 'ojo', t: 'Cortado por trabajo' }, { n: '6', b: 'Ventilador', k: 'nd', t: 'Sin medición' }] }
 };
-var IDS = Object.keys(EQ), st = function (id) { return EQ[id].E[EQ[id].i]; };
+var FALLAS = { eq: ['No parte', 'Ruido o vibración', 'Fuga', 'Otra falla'], tab: ['Saltó y no vuelve', 'Sin energía', 'Calienta o huele', 'Otra falla'] };
+var FA = {}; // fallas declaradas en esta prueba: '1' = equipo, '4:2' = circuito 2 del tablero. Se borran al cerrar la página.
+var IDS = Object.keys(EQ), st = function (id) {
+  var f = FA[id], e = EQ[id].E[EQ[id].i];
+  if (EQ[id].C) { var L = EQ[id].C.map(function (c) { return cir(id, c); }), m = L.filter(function (x) { return x.k === 'mal'; }).length; return { k: m ? 'mal' : 'ok', b: m ? m + ' en falla' : 'Sin fallas', t: m ? (m > 1 ? m + ' circuitos en falla' : '1 circuito en falla') : 'Sin fallas', val: L.length + ' circuitos', D: [], L: L }; }
+  return f ? { k: 'mal', b: 'Falla declarada', t: f.t, val: e.val, gira: e.gira, p: e.p, viejo: e.viejo, D: e.D, f: f } : e;
+};
+function cir(id, c) { var f = FA[id + ':' + c.n]; if (f) return { k: 'mal', t: f.t, f: f }; if (!c.eq) return c; var s = st(c.eq); return { k: s.k, t: s.k === 'ok' ? 'Con carga' : s.t }; }
+function donde(id) { var x = ''; IDS.forEach(function (t) { (EQ[t].C || []).forEach(function (c) { if (String(c.eq) === String(id)) x = EQ[t].n + ', circuito ' + c.n; }); }); return x; }
 var hora = function (min) { var d = new Date(Date.now() - min * 6e4); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' Hrs'; };
 var com = function (n, d) { return n.toFixed(d).replace('.', ','); };
 
@@ -98,7 +109,11 @@ function dibuja(o, ya) {
   g.globalAlpha = Math.min(1, Math.max(0, 1 - (ya - o.t - 350) / 350)) * e; g.lineCap = 'round'; g.lineJoin = 'round';
   [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { var a = .62, b = .42; linea(P, [[q[0] * b, q[1] * a], [q[0] * a, q[1] * a], [q[0] * a, q[1] * b]]); g.strokeStyle = 'rgba(14,17,18,.6)'; g.lineWidth = lw * 2; g.stroke(); g.strokeStyle = k; g.lineWidth = lw; g.stroke(); });
   arco(P, r, 0, 2 * PI); g.strokeStyle = 'rgba(14,17,18,.55)'; g.lineWidth = lw * 3.2; g.stroke();
-  if (EQ[o.id].tipo === 'temp') {
+  if (s.L) { // un tramo del anillo por circuito, en orden de reloj desde arriba
+    var pa = 2 * PI / s.L.length; g.textAlign = 'center'; g.textBaseline = 'middle';
+    s.L.forEach(function (x, i) { var a = -PI / 2 + i * pa, q = P(Math.cos(a + pa / 2) * (r + .2), Math.sin(a + pa / 2) * (r + .2)); arco(P, r, a + .09, a + pa - .09); g.strokeStyle = COL[x.k]; g.lineWidth = lw * 2; g.stroke();
+      if (q && sz > 60) { var ta = Math.min(22, Math.max(13, sz * .14)); g.font = '700 ' + ta + 'px system-ui,sans-serif'; g.lineWidth = 4; g.strokeStyle = 'rgba(14,17,18,.85)'; g.strokeText(EQ[o.id].C[i].n, q[0], q[1]); g.fillStyle = COL[x.k]; g.fillText(EQ[o.id].C[i].n, q[0], q[1]); } });
+  } else if (EQ[o.id].tipo === 'temp') {
     arco(P, r, .75 * PI, 2.25 * PI); g.strokeStyle = 'rgba(238,241,240,.28)'; g.lineWidth = lw * 1.6; g.stroke();
     if (s.p) { arco(P, r, .75 * PI, (.75 + 1.5 * s.p * e) * PI); g.strokeStyle = k; g.stroke(); }
   } else {
@@ -112,7 +127,7 @@ function dibuja(o, ya) {
 var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, C = {};
 function tarjeta(id) {
   var b = C[id]; if (!b) { b = C[id] = document.createElement('button'); b.onclick = function () { ficha(id); }; $('cards').appendChild(b); }
-  var s = st(id), f = id + '|' + EQ[id].i + '|' + hora(1); if (b._f !== f) { b._f = f; b._k = 'card k-' + s.k; b.innerHTML = '<i></i><b></b><strong></strong><i class="h"></i>'; b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.t; b.children[2].textContent = s.val; b.children[3].textContent = s.viejo ? 'Último dato ' + hora(190) : 'Dato de las ' + hora(1); b._w = 0; }
+  var s = st(id), f = id + '|' + EQ[id].i + '|' + s.t + '|' + hora(1); if (b._f !== f) { b._f = f; b._k = 'card k-' + s.k; b.innerHTML = '<i></i><b></b><strong></strong><i class="h"></i>'; b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.t; b.children[2].textContent = s.val; b.children[3].textContent = s.f ? 'Declarada ' + s.f.h : s.L ? 'Toca para ver los circuitos' : s.viejo ? 'Último dato ' + hora(190) : 'Dato de las ' + hora(1); b._w = 0; }
   return b;
 }
 function cuadro(ya) {
@@ -126,12 +141,12 @@ function cuadro(ya) {
     var L = Math.hypot(o.d[0][0] - o.d[2][0], o.d[0][1] - o.d[2][1]), mov = 0; o.d.forEach(function (q, i) { mov = Math.max(mov, Math.hypot(q[0] - o.c[i][0], q[1] - o.c[i][1])); });
     var al = mov > L * .5 ? 1 : mov > L * .06 ? .55 : .2; o.d.forEach(function (q, i) { o.c[i][0] += (q[0] - o.c[i][0]) * al; o.c[i][1] += (q[1] - o.c[i][1]) * al; });
     var p = dibuja(o, ya), b = tarjeta(o.id), cls = b._k + (p.sz < 46 ? ' mini' : ''); if (b.className !== cls) { b.className = cls; b._w = 0; } if (b.style.display === 'none') b.style.display = ''; if (!b._w) { b._w = b.offsetWidth; b._h = b.offsetHeight; }
-    var x = Math.max(8, Math.min(W - b._w - (W > H && H <= 480 ? 190 : 8), p.x - b._w / 2)), y = Math.max(70, Math.min(H - 110 - b._h, p.y - b._h - 16));
+    var x = Math.max(8, Math.min(W - b._w - (W > H && H <= 480 ? 190 : 8), p.x - b._w / 2)), y = Math.max(70, Math.min(H - 130 - b._h, p.y - b._h - 16));
     puestas.forEach(function (q) { if (x < q.x + q.w + 6 && q.x < x + b._w + 6 && y < q.y + q.h + 6 && q.y < y + b._h + 6) y = q.y + q.h + 8; });
     puestas.push({ x: x, y: y, w: b._w, h: b._h }); b.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
     if (p.y > y + b._h + 4) { g.beginPath(); g.moveTo(p.x, y + b._h); g.lineTo(p.x, p.y); g.strokeStyle = COL[st(o.id).k]; g.lineWidth = 2; g.stroke(); }
   });
-  IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id]) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
+  IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id] && (!EQ[id].C || EQ[id].C.some(function (c) { return FA[id + ':' + c.n]; }))) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
   var tx = malas.length ? 'En falla: ' + malas.join(' y ') + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
 }
 requestAnimationFrame(cuadro);
@@ -139,7 +154,7 @@ requestAnimationFrame(cuadro);
 // ---------- barra y hojas ----------
 function chips() {
   var n = $('chips'); if (!n.firstChild) IDS.forEach(function (id) { var b = document.createElement('button'); b.innerHTML = '<b></b><span></span>'; b.onclick = function () { ficha(id); }; n.appendChild(b); });
-  IDS.forEach(function (id, i) { var b = n.children[i], s = st(id); b.className = 'k-' + s.k + (T[id] ? ' ve' : ''); b.children[0].textContent = id + ' · ' + EQ[id].n; b.children[1].textContent = s.b; });
+  IDS.forEach(function (id, i) { var b = n.children[i], s = st(id); b.className = 'k-' + s.k + (T[id] ? ' ve' : ''); b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.b; });
 }
 function el(t, x, c) { var e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }
 function hoja(t, arma) { var h = $('hoja'); h.innerHTML = ''; h.className = ''; h.scrollTop = 0; var a = el('h2', t); a.id = 'hT'; h.appendChild(a); arma(h); $('velo').hidden = h.hidden = false; }
@@ -149,9 +164,33 @@ function pares(h, L) { var d = el('dl'); L.forEach(function (p) { d.appendChild(
 function botones(h, L, sel, f) { var d = el('div', null, 'fila'); L.forEach(function (x, i) { var b = el('button', x); b.setAttribute('aria-pressed', i === sel); b.onclick = function () { f(i); }; d.appendChild(b); }); h.appendChild(d); }
 function pie(h, L) { var d = el('div', null, 'pie'); L.concat([['Cerrar', cierra]]).forEach(function (x) { var b = el('button', x[0], x[2]); b.onclick = function () { x[1](b); }; d.appendChild(b); }); h.appendChild(d); }
 function ficha(id) {
-  medir.on = 0; hoja(EQ[id].n, function (h) { var s = st(id); h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
-    pares(h, s.D.concat([[s.viejo ? 'Último dato' : 'Hora del dato', hora(s.viejo ? 190 : 1)]], T[id] ? [['Distancia aproximada', com(T[id].dist, 1) + ' m']] : []));
-    h.appendChild(el('h3', 'Probar otro estado')); botones(h, EQ[id].E.map(function (x) { return x.b; }), EQ[id].i, function (i) { EQ[id].i = i; chips(); ficha(id); }); pie(h, []); });
+  medir.on = 0; hoja(EQ[id].n, function (h) { var s = st(id), dn = donde(id); h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
+    if (s.L) { var u = el('ul', null, 'cir'); EQ[id].C.forEach(function (c, i) { var x = s.L[i], li = el('li', null, 'k-' + x.k), b = el('button'); b.appendChild(el('b', c.n)); b.appendChild(el('span', c.b)); b.appendChild(el('em', x.t)); b.onclick = function () { circuito(id, c); }; li.appendChild(b); u.appendChild(li); }); h.appendChild(u); }
+    else {
+      pares(h, (s.f ? [['Declarada', s.f.h]] : []).concat(s.D, [[s.viejo ? 'Último dato' : 'Hora del dato', hora(s.viejo ? 190 : 1)]], dn ? [['Se corta en', dn]] : [], T[id] ? [['Distancia aproximada', com(T[id].dist, 1) + ' m']] : []));
+      h.appendChild(el('h3', 'Probar otro estado')); botones(h, EQ[id].E.map(function (x) { return x.b; }), s.f ? -1 : EQ[id].i, function (i) { delete FA[id]; EQ[id].i = i; chips(); ficha(id); });
+    }
+    pie(h, [s.f ? ['Marcar resuelta', function () { delete FA[id]; chips(); ficha(id); }] : ['Declarar falla', function () { s.L ? declara(id) : declara(id, null); }, 'pri']]); });
+}
+function circuito(id, c) {
+  hoja('Circuito ' + c.n, function (h) { var x = cir(id, c), k = id + ':' + c.n; h.className = 'k-' + x.k; h.appendChild(el('p', x.t, 'st'));
+    pares(h, [['Tablero', EQ[id].n], ['Alimenta', c.b]].concat(x.f ? [['Declarada', x.f.h]] : []));
+    pie(h, (c.eq ? [['Ver equipo', function () { ficha(c.eq); }]] : []).concat([FA[k] ? ['Marcar resuelta', function () { delete FA[k]; chips(); circuito(id, c); }] : ['Declarar falla', function () { declara(id, c); }, 'pri']])); });
+}
+function declara(id, c) { // c indefinido = tablero sin circuito elegido todavía
+  var tab = !!EQ[id].C, el1 = c || null, que = -1;
+  (function pinta() {
+    hoja('Declarar falla', function (h) {
+      h.appendChild(el('p', EQ[id].n + (el1 ? ', circuito ' + el1.n + ' (' + el1.b + ')' : ''), 'sub'));
+      if (tab && !c) { h.appendChild(el('h3', 'Circuito')); botones(h, EQ[id].C.map(function (x) { return x.n + ' ' + x.b; }), EQ[id].C.indexOf(el1), function (i) { el1 = EQ[id].C[i]; pinta(); }); }
+      var F = FALLAS[tab ? 'tab' : 'eq']; h.appendChild(el('h3', 'Qué pasa')); botones(h, F, que, function (i) { que = i; pinta(); });
+      if (tab && que === 0) h.appendChild(el('p', 'Si volvió a saltar, no insistas: avisa a jefatura.', 'ojo'));
+      if (tab && que === 2) h.appendChild(el('p', 'No abras ni toques el tablero. Avisa ahora a jefatura.', 'ojo'));
+      h.appendChild(el('p', 'Es una prueba: no se envía a I+M.', 'sub'));
+      pie(h, [['Declarar', function () { var k = tab ? id + ':' + el1.n : id; FA[k] = { t: F[que], h: hora(0) }; if (navigator.vibrate) navigator.vibrate(40); chips(); tab ? circuito(id, el1) : ficha(id); }, 'pri']]);
+      h.querySelector('.pie .pri').disabled = que < 0 || tab && !el1;
+    });
+  })();
 }
 function datosMed() {
   var seg = (performance.now() - M.t0) / 1000;
