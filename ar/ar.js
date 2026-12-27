@@ -1,0 +1,171 @@
+// I+M · Prueba técnica de realidad aumentada con etiquetas (fase 0). Solo datos de ejemplo: no se conecta a I+M ni a sensores.
+(function () {
+'use strict';
+var $ = function (i) { return document.getElementById(i); }, v = $('v'), cv = $('c'), g = cv.getContext('2d');
+var COL = { ok: '#5fd39a', mal: '#ff6b62', ojo: '#f3b84b', nd: '#a3acae' };
+// Estados de ejemplo. El número es el de la etiqueta impresa.
+var EQ = {
+  1: { n: 'Extractor', tipo: 'giro', i: 1, E: [
+    { b: 'Operando', k: 'ok', t: 'Operando', val: '4,2 A', gira: 1, D: [['Corriente', '4,2 A'], ['Lo habitual', '4,3 A']] },
+    { b: 'Correa cortada', k: 'mal', t: 'Posible correa cortada', val: '1,9 A', gira: 0, D: [['Corriente', '1,9 A'], ['Lo habitual', '4,3 A'], ['Por qué', 'Motor con energía y sin carga']] },
+    { b: 'Detenido', k: 'mal', t: 'Motor detenido', val: '0 A', gira: 0, D: [['Corriente', '0 A'], ['Lo habitual', '4,3 A']] },
+    { b: 'Sin dato', k: 'nd', t: 'Sin dato reciente', val: '—', gira: 0, viejo: 1, D: [['Corriente', '—']] }] },
+  2: { n: 'Boiler', tipo: 'temp', i: 0, E: [
+    { b: 'Normal', k: 'ok', t: 'Temperatura normal', val: '58 °C', p: .58, D: [['Temperatura', '58 °C'], ['Rango de ejemplo', '55 a 65 °C']] },
+    { b: 'Alta', k: 'mal', t: 'Temperatura alta', val: '84 °C', p: .84, D: [['Temperatura', '84 °C'], ['Rango de ejemplo', '55 a 65 °C']] },
+    { b: 'Baja', k: 'ojo', t: 'Temperatura baja', val: '41 °C', p: .41, D: [['Temperatura', '41 °C'], ['Rango de ejemplo', '55 a 65 °C']] },
+    { b: 'Sin dato', k: 'nd', t: 'Sin dato reciente', val: '—', p: 0, viejo: 1, D: [['Temperatura', '—']] }] },
+  3: { n: 'Bomba', tipo: 'giro', i: 2, E: [
+    { b: 'Operando', k: 'ok', t: 'Operando', val: '6,8 A', gira: 1, D: [['Corriente', '6,8 A'], ['Lo habitual', '6,7 A']] },
+    { b: 'Detenida', k: 'mal', t: 'Motor detenido', val: '0 A', gira: 0, D: [['Corriente', '0 A'], ['Lo habitual', '6,7 A']] },
+    { b: 'Sin dato', k: 'nd', t: 'Sin dato reciente', val: '—', gira: 0, viejo: 1, D: [['Corriente', '—']] }] }
+};
+var IDS = Object.keys(EQ), st = function (id) { return EQ[id].E[EQ[id].i]; };
+var hora = function (min) { var d = new Date(Date.now() - min * 6e4); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ' Hrs'; };
+var com = function (n, d) { return n.toFixed(d).replace('.', ','); };
+
+// ---------- cámara ----------
+var stream = null, pista = null, lector = null, ocupado = false, tEnv = 0, lado = 1280, W = 0, H = 0, wakeL = null;
+var tam = 15; try { tam = Number(localStorage.getItem('imAr.tam')) || 15; } catch (e) { }
+var M = nuevaMed();
+function nuevaMed() { return { n: 0, con: 0, ms: 0, t0: performance.now(), max: {}, raras: 0 }; }
+function falla(e) {
+  var n = e && e.name, t = 'No se pudo abrir la cámara. Cierra otras apps que la usen y vuelve a intentar.';
+  if (!navigator.mediaDevices) t = 'Este navegador no permite usar la cámara. Abre el enlace en Chrome o Safari.';
+  else if (n === 'NotAllowedError') t = 'La cámara está bloqueada para esta página. Permítela en los ajustes del navegador y vuelve a intentar.';
+  else if (n === 'NotFoundError') t = 'Este equipo no tiene cámara disponible.';
+  $('err').textContent = t; $('err').hidden = false; $('ini').hidden = false; $('bGo').disabled = false; $('bGo').textContent = 'Abrir cámara';
+}
+function abrir() {
+  $('bGo').disabled = true; $('bGo').textContent = 'Abriendo…'; $('err').hidden = true;
+  if (!navigator.mediaDevices) return falla();
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } }).then(function (s) {
+    stream = s; pista = s.getVideoTracks()[0]; v.srcObject = s;
+    pista.onended = function () { if (stream === s) { cerrar(); falla(); } };
+    var cap = pista.getCapabilities ? pista.getCapabilities() : {}; $('bLuz').hidden = !cap.torch; $('bLuz').setAttribute('aria-pressed', 'false');
+    return v.play();
+  }).then(function () {
+    $('ini').hidden = true; $('top').hidden = $('chips').hidden = false; $('bGo').disabled = false; $('bGo').textContent = 'Abrir cámara';
+    if (!lector) { lector = new Worker('lector.js'); lector.onmessage = leido; lector.onerror = function () { ocupado = false; }; }
+    ocupado = false; M = nuevaMed(); chips();
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wakeL = w; }).catch(function () { });
+  }).catch(function (e) { cerrar(); falla(e); });
+}
+function cerrar() { var s = stream; stream = null; if (s) s.getTracks().forEach(function (t) { t.stop(); }); if (wakeL) { wakeL.release().catch(function () { }); wakeL = null; } }
+document.addEventListener('visibilitychange', function () { if (document.hidden) { if (stream) { cerrar(); abrir.volver = 1; } } else if (abrir.volver) { abrir.volver = 0; abrir(); } });
+$('bGo').onclick = abrir;
+$('bLuz').onclick = function () { var on = this.getAttribute('aria-pressed') !== 'true', b = this; pista.applyConstraints({ advanced: [{ torch: on }] }).then(function () { b.setAttribute('aria-pressed', on); }).catch(function () { b.hidden = true; }); };
+
+// ---------- lectura ----------
+var lz = document.createElement('canvas'), lg = lz.getContext('2d', { willReadFrequently: true }), T = {}, msm = 0;
+function enviar() {
+  if (ocupado || !stream || !lector || v.readyState < 2 || !v.videoWidth) return;
+  var k = Math.min(1, lado / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+  if (lz.width !== w || lz.height !== h) { lz.width = w; lz.height = h; }
+  lg.drawImage(v, 0, 0, w, h); var im = lg.getImageData(0, 0, w, h); ocupado = true; tEnv = performance.now(); lector.postMessage({ w: w, h: h, buf: im.data.buffer }, [im.data.buffer]);
+}
+function leido(e) {
+  ocupado = false; var ms = e.data.ms, ya = performance.now(), hay = 0; msm = msm ? msm * .9 + ms * .1 : ms; M.n++; M.ms += ms;
+  // Ajusta el detalle al teléfono: más resolución = lee de más lejos, pero demora más.
+  if (M.n % 20 === 0) { if (msm > 95 && lado > 800) { lado -= 160; msm = 0; } else if (msm < 40 && lado < Math.min(1920, Math.max(v.videoWidth, v.videoHeight))) { lado += 160; msm = 0; } }
+  var visto = {};
+  e.data.L.forEach(function (m) {
+    if (!EQ[m.id]) { M.raras++; return; } if (visto[m.id]) return; visto[m.id] = 1; hay = 1;
+    var p = m.c.map(aPantalla), o = T[m.id];
+    if (!o) o = T[m.id] = { id: m.id, n: 0, c: p.map(function (q) { return q.slice(); }), ini: ya };
+    o.d = p; o.t = ya; o.n++; o.dist = distancia(m.c);
+    if (o.n === 3) { chips(); if (st(m.id).k === 'mal' && navigator.vibrate) navigator.vibrate(60); }
+    if (o.n >= 5) M.max[m.id] = Math.max(M.max[m.id] || 0, o.dist);
+  });
+  if (hay) M.con++;
+}
+function aPantalla(q) { var s = Math.max(W / v.videoWidth, H / v.videoHeight); return [(W - v.videoWidth * s) / 2 + q[0] * v.videoWidth * s, (H - v.videoHeight * s) / 2 + q[1] * v.videoHeight * s]; }
+function distancia(c) { // estimada: supone la cámara principal de un celular (unos 65° en el lado largo)
+  var X = v.videoWidth, Y = v.videoHeight, L = function (a, b) { return Math.hypot((c[a][0] - c[b][0]) * X, (c[a][1] - c[b][1]) * Y); };
+  return Math.max(X, Y) * .78 * tam / 100 / Math.max((L(0, 1) + L(2, 3)) / 2, (L(1, 2) + L(3, 0)) / 2);
+}
+
+// ---------- dibujo pegado al plano de la etiqueta ----------
+function plano(c) { // homografía: cuadrado unitario centrado → 4 esquinas en pantalla
+  var a = c[0], b = c[1], d = c[2], e = c[3], dx1 = b[0] - d[0], dx2 = e[0] - d[0], sx = a[0] - b[0] + d[0] - e[0], dy1 = b[1] - d[1], dy2 = e[1] - d[1], sy = a[1] - b[1] + d[1] - e[1], q = dx1 * dy2 - dx2 * dy1 || 1e-9;
+  var G = (sx * dy2 - dx2 * sy) / q, h = (dx1 * sy - sx * dy1) / q, A = b[0] - a[0] + G * b[0], B = e[0] - a[0] + h * e[0], D = b[1] - a[1] + G * b[1], E = e[1] - a[1] + h * e[1];
+  return function (x, y) { x += .5; y += .5; var w = G * x + h * y + 1; return w < .15 ? null : [(A * x + B * y + a[0]) / w, (D * x + E * y + a[1]) / w]; };
+}
+function linea(P, L, cierra) { g.beginPath(); for (var i = 0, z = 0; i < L.length; i++) { var p = P(L[i][0], L[i][1]); if (!p) { z = 0; continue; } if (z) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); z = 1; } if (cierra) g.closePath(); }
+function arco(P, r, a, b) { var L = [], n = Math.max(3, Math.ceil(Math.abs(b - a) / .12)); for (var i = 0; i <= n; i++) { var t = a + (b - a) * i / n; L.push([Math.cos(t) * r, Math.sin(t) * r]); } linea(P, L); }
+function dibuja(o, ya) {
+  var P = plano(o.c), s = st(o.id), k = COL[s.k], sz = Math.hypot(o.c[0][0] - o.c[2][0], o.c[0][1] - o.c[2][1]) / 1.414, e = Math.min(1, (ya - o.ini) / 350), r = .8 + (sz > Math.min(W, H) * .3 ? .1 : .35) * (1 - Math.pow(1 - e, 3)), lw = Math.max(2, Math.min(7, sz * .045)), PI = Math.PI;
+  g.globalAlpha = Math.min(1, Math.max(0, 1 - (ya - o.t - 350) / 350)) * e; g.lineCap = 'round'; g.lineJoin = 'round';
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (q) { var a = .62, b = .42; linea(P, [[q[0] * b, q[1] * a], [q[0] * a, q[1] * a], [q[0] * a, q[1] * b]]); g.strokeStyle = 'rgba(14,17,18,.6)'; g.lineWidth = lw * 2; g.stroke(); g.strokeStyle = k; g.lineWidth = lw; g.stroke(); });
+  arco(P, r, 0, 2 * PI); g.strokeStyle = 'rgba(14,17,18,.55)'; g.lineWidth = lw * 3.2; g.stroke();
+  if (EQ[o.id].tipo === 'temp') {
+    arco(P, r, .75 * PI, 2.25 * PI); g.strokeStyle = 'rgba(238,241,240,.28)'; g.lineWidth = lw * 1.6; g.stroke();
+    if (s.p) { arco(P, r, .75 * PI, (.75 + 1.5 * s.p * e) * PI); g.strokeStyle = k; g.stroke(); }
+  } else {
+    if (s.gira) o.a = (o.a || 0) + Math.min(50, ya - (o.ta || ya)) * .0035; o.ta = ya;
+    for (var i = 0; i < 6; i++) { var a = (o.a || 0) + i * PI / 3; arco(P, r, a, a + (s.gira ? .62 : .2)); g.strokeStyle = k; g.lineWidth = lw * 1.6; g.stroke(); }
+  }
+  if (s.k === 'mal' && !quieto) { var f = (ya % 1400) / 1400; g.globalAlpha *= 1 - f; arco(P, r + f * .5, 0, 2 * PI); g.strokeStyle = k; g.lineWidth = lw; g.stroke(); }
+  var top = 1e9, cx = (o.c[0][0] + o.c[1][0] + o.c[2][0] + o.c[3][0]) / 4; for (var j = 0; j < 16; j++) { var p = P(Math.cos(j * PI / 8) * r, Math.sin(j * PI / 8) * r); if (p) top = Math.min(top, p[1]); }
+  g.globalAlpha = 1; return { x: cx, y: top, sz: sz };
+}
+var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, C = {};
+function tarjeta(id) {
+  var b = C[id]; if (!b) { b = C[id] = document.createElement('button'); b.onclick = function () { ficha(id); }; $('cards').appendChild(b); }
+  var s = st(id), f = id + '|' + EQ[id].i + '|' + hora(1); if (b._f !== f) { b._f = f; b._k = 'card k-' + s.k; b.innerHTML = '<i></i><b></b><strong></strong><i class="h"></i>'; b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.t; b.children[2].textContent = s.val; b.children[3].textContent = s.viejo ? 'Último dato ' + hora(190) : 'Dato de las ' + hora(1); b._w = 0; }
+  return b;
+}
+function cuadro(ya) {
+  requestAnimationFrame(cuadro); if (!stream) return;
+  var dpr = Math.min(2, devicePixelRatio || 1), w = innerWidth, h = innerHeight; if (w !== W || h !== H || cv.width !== Math.round(w * dpr)) { W = w; H = h; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); T = {}; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); enviar();
+  var puestas = [], malas = [];
+  Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return a.c[0][1] - b.c[0][1]; }).forEach(function (o) {
+    if (ya - o.t > 700) { delete T[o.id]; if (C[o.id]) C[o.id].style.display = 'none'; chips(); return; }
+    if (o.n < 2) return; // dos lecturas seguidas antes de mostrar: evita destellos falsos
+    var L = Math.hypot(o.d[0][0] - o.d[2][0], o.d[0][1] - o.d[2][1]), mov = 0; o.d.forEach(function (q, i) { mov = Math.max(mov, Math.hypot(q[0] - o.c[i][0], q[1] - o.c[i][1])); });
+    var al = mov > L * .5 ? 1 : mov > L * .06 ? .55 : .2; o.d.forEach(function (q, i) { o.c[i][0] += (q[0] - o.c[i][0]) * al; o.c[i][1] += (q[1] - o.c[i][1]) * al; });
+    var p = dibuja(o, ya), b = tarjeta(o.id), cls = b._k + (p.sz < 46 ? ' mini' : ''); if (b.className !== cls) { b.className = cls; b._w = 0; } if (b.style.display === 'none') b.style.display = ''; if (!b._w) { b._w = b.offsetWidth; b._h = b.offsetHeight; }
+    var x = Math.max(8, Math.min(W - b._w - (W > H && H <= 480 ? 190 : 8), p.x - b._w / 2)), y = Math.max(70, Math.min(H - 110 - b._h, p.y - b._h - 16));
+    puestas.forEach(function (q) { if (x < q.x + q.w + 6 && q.x < x + b._w + 6 && y < q.y + q.h + 6 && q.y < y + b._h + 6) y = q.y + q.h + 8; });
+    puestas.push({ x: x, y: y, w: b._w, h: b._h }); b.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    if (p.y > y + b._h + 4) { g.beginPath(); g.moveTo(p.x, y + b._h); g.lineTo(p.x, p.y); g.strokeStyle = COL[st(o.id).k]; g.lineWidth = 2; g.stroke(); }
+  });
+  IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id]) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
+  var tx = malas.length ? 'En falla: ' + malas.join(' y ') + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
+}
+requestAnimationFrame(cuadro);
+
+// ---------- barra y hojas ----------
+function chips() {
+  var n = $('chips'); if (!n.firstChild) IDS.forEach(function (id) { var b = document.createElement('button'); b.innerHTML = '<b></b><span></span>'; b.onclick = function () { ficha(id); }; n.appendChild(b); });
+  IDS.forEach(function (id, i) { var b = n.children[i], s = st(id); b.className = 'k-' + s.k + (T[id] ? ' ve' : ''); b.children[0].textContent = id + ' · ' + EQ[id].n; b.children[1].textContent = s.b; });
+}
+function el(t, x, c) { var e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }
+function hoja(t, arma) { var h = $('hoja'); h.innerHTML = ''; h.className = ''; h.scrollTop = 0; var a = el('h2', t); a.id = 'hT'; h.appendChild(a); arma(h); $('velo').hidden = h.hidden = false; }
+function cierra() { $('velo').hidden = $('hoja').hidden = true; medir.on = 0; }
+$('velo').onclick = cierra; addEventListener('keydown', function (e) { if (e.key === 'Escape') cierra(); });
+function pares(h, L) { var d = el('dl'); L.forEach(function (p) { d.appendChild(el('dt', p[0])); d.appendChild(el('dd', p[1])); }); h.appendChild(d); }
+function botones(h, L, sel, f) { var d = el('div', null, 'fila'); L.forEach(function (x, i) { var b = el('button', x); b.setAttribute('aria-pressed', i === sel); b.onclick = function () { f(i); }; d.appendChild(b); }); h.appendChild(d); }
+function pie(h, L) { var d = el('div', null, 'pie'); L.concat([['Cerrar', cierra]]).forEach(function (x) { var b = el('button', x[0], x[2]); b.onclick = function () { x[1](b); }; d.appendChild(b); }); h.appendChild(d); }
+function ficha(id) {
+  medir.on = 0; hoja(EQ[id].n, function (h) { var s = st(id); h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
+    pares(h, s.D.concat([[s.viejo ? 'Último dato' : 'Hora del dato', hora(s.viejo ? 190 : 1)]], T[id] ? [['Distancia aproximada', com(T[id].dist, 1) + ' m']] : []));
+    h.appendChild(el('h3', 'Probar otro estado')); botones(h, EQ[id].E.map(function (x) { return x.b; }), EQ[id].i, function (i) { EQ[id].i = i; chips(); ficha(id); }); pie(h, []); });
+}
+function datosMed() {
+  var seg = (performance.now() - M.t0) / 1000;
+  return [['Video', v.videoWidth + ' × ' + v.videoHeight], ['Detalle en uso', lado + ' px'], ['Tiempo por lectura', M.n ? Math.round(M.ms / M.n) + ' ms' : '—'], ['Lecturas por segundo', seg ? com(M.n / seg, 1) : '—'], ['Lecturas con etiqueta', M.n ? Math.round(M.con / M.n * 100) + ' %' : '—']]
+    .concat(IDS.map(function (id) { return ['Más lejos, etiqueta ' + id, M.max[id] ? '≈ ' + com(M.max[id], 1) + ' m' : '—']; }), [['Lecturas equivocadas', String(M.raras)]]);
+}
+function medir() { if (medir.on) { var d = $('hoja').querySelector('dl'); if (d) datosMed().forEach(function (p, i) { d.children[i * 2 + 1].textContent = p[1]; }); clearTimeout(medir.t); medir.t = setTimeout(medir, 500); } }
+$('bMed').onclick = function () {
+  hoja('Medición', function (h) { h.appendChild(el('p', 'Aléjate hasta que el dibujo desaparezca y anota aquí hasta dónde llegó.')); pares(h, datosMed());
+    h.appendChild(el('h3', 'Lado del cuadro negro impreso')); var L = [10, 15, 20]; botones(h, L.map(function (x) { return x + ' cm'; }), L.indexOf(tam), function (i) { tam = L[i]; try { localStorage.setItem('imAr.tam', tam); } catch (e) { } M = nuevaMed(); $('bMed').onclick(); });
+    pie(h, [['Reiniciar', function () { M = nuevaMed(); }], ['Enviar', function (b) {
+      var t = 'Prueba de cámara I+M\n' + datosMed().concat([['Etiqueta', tam + ' cm'], ['Equipo', navigator.userAgent]]).map(function (p) { return p[0] + ': ' + p[1]; }).join('\n');
+      var copia = function () { navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copiado'; }, function () { b.textContent = 'No se pudo copiar'; }); };
+      if (navigator.share) navigator.share({ text: t }).catch(function (e) { if (e.name !== 'AbortError') copia(); }); else copia(); }, 'pri']]); });
+  medir.on = 1; medir();
+};
+})();
