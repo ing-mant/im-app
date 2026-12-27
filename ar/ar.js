@@ -182,7 +182,7 @@ function pone(d) {
   var N = {}; Object.keys(d || {}).forEach(function (id) { if (!/^\d{1,3}$/.test(id)) return; var x = d[id] || {}, T_ = function (v, n) { return String(v == null ? '' : v).slice(0, n || 80); }, K = function (k) { return COL[k] ? k : 'nd'; };
     var s = { k: K(x.k), t: T_(x.t), b: T_(x.t), val: T_(x.val, 20), h: T_(x.h), p: +x.p || 0, D: (x.D || []).slice(0, 12).map(function (q) { return [T_(q[0]), T_(q[1], 220)]; }) };
     s.gira = x.gira ? 1 : 0; var C = x.tipo === 'tab' ? (x.C || []).slice(0, 60).map(function (c, i) { return { n: T_(c.n, 8) || String(i + 1), b: T_(c.b), k: K(c.k), t: T_(c.t), eq: c.e ? T_(c.e, 3) : '' }; }) : null; if (C && C.length) s.L = C;
-    N[id] = { n: T_(x.n), tab: T_(x.tab), tipo: x.tipo, i: 0, E: [s], s: s, C: C && C.length ? C : null, F: (x.F || []).slice(0, 8).map(function (f) { return T_(f); }), S: (x.S || []).slice(0, 5).map(function (q) { return [T_(q[0], 4), T_(q[1])]; }), es: T_(x.es, 4) }; });
+    N[id] = { n: T_(x.n), tab: T_(x.tab), tipo: x.tipo, Q: x.Q ? 1 : 0, i: 0, E: [s], s: s, C: C && C.length ? C : null, F: (x.F || []).slice(0, 8).map(function (f) { return T_(f); }), S: (x.S || []).slice(0, 5).map(function (q) { return [T_(q[0], 4), T_(q[1])]; }), es: T_(x.es, 4) }; });
   EQ = N; IDS = Object.keys(EQ); Object.keys(T).forEach(function (k) { if (!EQ[k]) { delete T[k]; if (C[k]) C[k].style.display = 'none'; } }); $('chips').innerHTML = ''; if (stream) chips(); if (APP.ab && !$('hoja').hidden && EQ[APP.ab]) fichaApp(APP.ab);
 }
 function fichaApp(id) {
@@ -195,15 +195,16 @@ function fichaApp(id) {
 }
 function pide(m, f) { var n = Date.now() + '-' + Math.random().toString(36).slice(2, 8); m.n = n; ENV = { n: n, f: function (r) { ENV = null; f(r); } }; ENV.t = setTimeout(function () { if (ENV && ENV.n === n) ENV.f({ err: 'No hubo respuesta. Revisa la señal e intenta de nuevo.' }); }, 45000); avisa(m); }
 function declaraApp(id) {
-  var que = '', det = ''; APP.ab = '';
+  var que = '', det = '', fs = -1; APP.ab = '';
   (function pinta() { hoja('Declarar falla', function (h) { var e = EQ[id]; if (!e) return cierra(); h.appendChild(el('p', e.n + (e.C ? ' (todo el tablero)' : ''), 'sub')); h.appendChild(el('h3', 'Qué pasa')); botones(h, e.F, e.F.indexOf(que), function (i) { que = e.F[i]; pinta(); });
     if (/^Saltó/.test(que)) h.appendChild(el('p', 'Si ya volvió a saltar, no insistas: llama a jefatura.', 'ojo')); if (/^Calienta/.test(que)) h.appendChild(el('p', 'No abras ni toques el tablero. Llama ahora a jefatura.', 'ojo'));
+    if (e.Q) { h.appendChild(el('h3', '¿Quedó fuera de servicio?')); botones(h, ['No, sigue funcionando', 'Sí, fuera de servicio'], fs, function (i) { fs = i; pinta(); }); }
     var l = el('label', que === 'Otra falla' ? 'Cuál es la falla' : 'Detalle (opcional)', 'cam'), i = el('input'); i.maxLength = 200; i.value = det; i.oninput = function () { det = i.value; g.disabled = !listo(); }; l.appendChild(i); h.appendChild(l);
     var m = el('p', '', 'ojo'); m.setAttribute('role', 'status'); h.appendChild(m);
     pie(h, [['Declarar', function (b) { b.disabled = true; b.textContent = 'Guardando…'; m.textContent = ''; var n = Date.now() + '-' + Math.random().toString(36).slice(2, 8); clearTimeout(ENV && ENV.t);
-      ENV = { n: n, f: function (r) { ENV = null; if (r.ok) { if (navigator.vibrate) navigator.vibrate([20, 40, 20]); hoja('✓ Falla declarada', function (h2) { h2.className = 'k-ok'; h2.appendChild(el('p', e.n + ': ' + que, 'st')); h2.appendChild(el('p', 'Quedó en I+M con tu nombre y la hora. José y Damián la ven en su Bandeja.', 'sub')); pie(h2, []); }); } else { b.disabled = false; b.textContent = 'Declarar'; m.textContent = r.err || 'No se guardó. Intenta de nuevo.'; } } };
-      ENV.t = setTimeout(function () { if (ENV && ENV.n === n) ENV.f({ err: 'No hubo respuesta. Revisa en la ficha si quedó antes de repetir.' }); }, 45000); avisa({ e: 'falla', id: id, n: n, que: que, det: det }); }, 'pri']]);
-    var g = h.querySelector('.pie .pri'), listo = function () { return que && (que !== 'Otra falla' || det.trim()); }; g.disabled = !listo(); }); })();
+      ENV = { n: n, f: function (r) { ENV = null; if (r.ok) { if (navigator.vibrate) navigator.vibrate([20, 40, 20]); hoja('✓ Falla declarada', function (h2) { h2.className = 'k-ok'; h2.appendChild(el('p', e.n + ': ' + que + (fs === 1 ? '. Fuera de servicio' : ''), 'st')); h2.appendChild(el('p', 'Quedó en I+M con tu nombre y la hora. José y Damián la ven en su Bandeja.', 'sub')); pie(h2, []); }); } else { b.disabled = false; b.textContent = 'Declarar'; m.textContent = r.err || 'No se guardó. Intenta de nuevo.'; } } };
+      ENV.t = setTimeout(function () { if (ENV && ENV.n === n) ENV.f({ err: 'No hubo respuesta. Revisa en la ficha si quedó antes de repetir.' }); }, 45000); avisa({ e: 'falla', id: id, n: n, que: que, det: det, fs: fs === 1 ? 1 : 0 }); }, 'pri']]);
+    var g = h.querySelector('.pie .pri'), listo = function () { return que && (!e.Q || fs >= 0) && (que !== 'Otra falla' || det.trim()); }; g.disabled = !listo(); }); })();
 }
 if (APP) {
   APP = { ab: '' }; document.documentElement.className = 'app'; document.querySelector('#top .demo').hidden = true;
