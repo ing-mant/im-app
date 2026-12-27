@@ -57,7 +57,7 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
   window.addEventListener('online', function () { if (!carga.classList.contains('off')) cargar(); });
   function lanzar(txt) {
     carga.classList.remove('off'); ir.hidden = true; carga.querySelector('p').textContent = txt || 'Cargando Ingeniería + Mantenimiento…';
-    clearTimeout(tCarga); clearTimeout(tVivo); clearTimeout(tLenta); ponerMarco();
+    camCerrar(); clearTimeout(tCarga); clearTimeout(tVivo); clearTimeout(tLenta); ponerMarco();
     tLenta = setTimeout(function () { if (!carga.classList.contains('off') && ir.hidden) carga.querySelector('p').textContent = 'Google está demorando más de lo normal…'; }, 7000);
     // con señal lenta NO se empieza de nuevo: se ofrece entrar directo y se sigue esperando; recién a los 45 s se intenta otra vez
     tCarga = setTimeout(function () { if (carga.classList.contains('off')) return; ir.hidden = false; tCarga = setTimeout(function () { if (!carga.classList.contains('off')) reintentar(); }, 30000); }, 15000);
@@ -84,6 +84,14 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
     cargar();
   } else {
     carga.querySelector('p').textContent = 'Falta configurar la dirección';
+  }
+  var cam = null;
+  function camCerrar() { if (!cam) return; cam.fr.remove(); cam = null; }
+  function camPasa(m) { if (m.im === 'cam-datos') cam.d = m.d; try { cam.fr.contentWindow.postMessage(m, location.origin); } catch (x) {} }
+  function camAvisa(m) { m.im = 'cam-ev'; try { cam.src.postMessage(m, cam.org); } catch (x) {} }
+  function camAbrir(d, src, org) {
+    camCerrar(); var n = document.createElement('iframe'); n.title = 'Cámara'; n.allow = 'camera; screen-wake-lock';
+    n.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:5;background:#0e1112'; cam = { fr: n, d: d, src: src, org: org }; n.src = 'ar/?app'; document.body.appendChild(n);
   }
   // ¿el mensaje viene de un marco que vive DENTRO de esta página? (la app de Google va en marcos anidados; todos tienen esta página como la de más arriba)
   function deAdentro(w) { try { return !!w && w !== window && window.top === window && w.top === window; } catch (x) { return false; } }
@@ -119,6 +127,14 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
     if (deGoogle && e.data && e.data.im === 'listo') { appWin = e.source; carga.classList.add('off'); ir.hidden = true; clearTimeout(tCarga); clearTimeout(tLenta); clearTimeout(tVivo); intentos = 0; ping(); }
     if (deGoogle && e.data && e.data.im === 'pong') { conPing = true; if (esperaPong) { clearTimeout(esperaPong.a); clearTimeout(esperaPong.b); esperaPong = null; } }
     if (deGoogle && e.data && e.data.im === 'recargar' && ok) { cargar(); }
+    // cámara (27-12-2026): Google no deja usarla en su marco; se abre la página ar/ encima. Aquí nada se guarda: solo se pasan los mensajes entre la app y la cámara.
+    if (deGoogle && e.data && e.data.im === 'cam-abrir') camAbrir(e.data.d, e.source, e.origin);
+    if (deGoogle && cam && e.source === cam.src && (e.data.im === 'cam-datos' || e.data.im === 'cam-res')) camPasa(e.data);
+    if (deGoogle && cam && e.source === cam.src && e.data.im === 'cam-cerrar') camCerrar();
+    if (cam && e.origin === location.origin && e.source === cam.fr.contentWindow && e.data) {
+      if (e.data.im === 'ar-lista') { camPasa({ im: 'cam-datos', d: cam.d }); camAvisa({ e: 'ok' }); }
+      if (e.data.im === 'ar-ev' && /^(cerrar|ficha|falla)$/.test(e.data.e)) camAvisa({ e: e.data.e, id: e.data.id, n: e.data.n, que: e.data.que, det: e.data.det });
+    }
     if (deGoogle && e.data && e.data.im === 'vp') { vistaRevisar(); } // la app avisa que se está escribiendo
   });
   // ---- v5.04: la pantalla no se «sube» al escribir ----

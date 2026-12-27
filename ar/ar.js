@@ -1,8 +1,9 @@
-// I+M · Prueba técnica de realidad aumentada con etiquetas (fase 0). Solo datos de ejemplo: no se conecta a I+M ni a sensores.
+// I+M · Cámara con etiquetas. Abierta directo: prueba con datos de ejemplo. Abierta desde la app (?app, dentro de la página de entrada): dibuja lo que la app le
+// pasa por mensaje mientras está abierta. Esta página es pública: no trae nombres, lugares ni datos, no guarda nada y no se comunica con ningún servidor.
 (function () {
 'use strict';
 var $ = function (i) { return document.getElementById(i); }, v = $('v'), cv = $('c'), g = cv.getContext('2d');
-var COL = { ok: '#5fd39a', mal: '#ff6b62', ojo: '#f3b84b', nd: '#a3acae' };
+var COL = { ok: '#5fd39a', mal: '#ff6b62', ojo: '#f3b84b', nd: '#a3acae', sf: '#7cc4c8' }, APP = /[?&]app\b/.test(location.search) && window.parent !== window, ENV = null;
 // Estados de ejemplo. El número es el de la etiqueta impresa.
 var EQ = {
   1: { n: 'Extractor', tipo: 'giro', i: 1, E: [
@@ -25,7 +26,9 @@ var EQ = {
 };
 var FALLAS = { eq: ['No parte', 'Ruido o vibración', 'Fuga', 'Otra falla'], tab: ['Saltó y no vuelve', 'Sin energía', 'Calienta o huele', 'Otra falla'] };
 var FA = {}; // fallas declaradas en esta prueba: '1' = equipo, '4:2' = circuito 2 del tablero. Se borran al cerrar la página.
+if (APP) EQ = {};
 var IDS = Object.keys(EQ), st = function (id) {
+  if (APP) return EQ[id].s;
   var f = FA[id], e = EQ[id].E[EQ[id].i];
   if (EQ[id].C) { var L = EQ[id].C.map(function (c) { return cir(id, c); }), m = L.filter(function (x) { return x.k === 'mal'; }).length; return { k: m ? 'mal' : 'ok', b: m ? m + ' en falla' : 'Sin fallas', t: m ? (m > 1 ? m + ' circuitos en falla' : '1 circuito en falla') : 'Sin fallas', val: L.length + ' circuitos', D: [], L: L }; }
   return f ? { k: 'mal', b: 'Falla declarada', t: f.t, val: e.val, gira: e.gira, p: e.p, viejo: e.viejo, D: e.D, f: f } : e;
@@ -127,7 +130,7 @@ function dibuja(o, ya) {
 var quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, C = {};
 function tarjeta(id) {
   var b = C[id]; if (!b) { b = C[id] = document.createElement('button'); b.onclick = function () { ficha(id); }; $('cards').appendChild(b); }
-  var s = st(id), f = id + '|' + EQ[id].i + '|' + s.t + '|' + hora(1); if (b._f !== f) { b._f = f; b._k = 'card k-' + s.k; b.innerHTML = '<i></i><b></b><strong></strong><i class="h"></i>'; b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.t; b.children[2].textContent = s.val; b.children[3].textContent = s.f ? 'Declarada ' + s.f.h : s.L ? 'Toca para ver los circuitos' : s.viejo ? 'Último dato ' + hora(190) : 'Dato de las ' + hora(1); b._w = 0; }
+  var s = st(id), f = id + '|' + EQ[id].i + '|' + s.t + '|' + s.val + '|' + s.k + '|' + (APP ? s.h : hora(1)); if (b._f !== f) { b._f = f; b._k = 'card k-' + s.k; b.innerHTML = '<i></i><b></b><strong></strong><i class="h"></i>'; b.children[0].textContent = EQ[id].n; b.children[1].textContent = s.t; b.children[2].textContent = s.val; b.children[3].textContent = APP ? s.h || (s.L ? 'Toca para ver el detalle' : '') : s.f ? 'Declarada ' + s.f.h : s.L ? 'Toca para ver los circuitos' : s.viejo ? 'Último dato ' + hora(190) : 'Dato de las ' + hora(1); b._w = 0; }
   return b;
 }
 function cuadro(ya) {
@@ -146,8 +149,8 @@ function cuadro(ya) {
     puestas.push({ x: x, y: y, w: b._w, h: b._h }); b.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
     if (p.y > y + b._h + 4) { g.beginPath(); g.moveTo(p.x, y + b._h); g.lineTo(p.x, p.y); g.strokeStyle = COL[st(o.id).k]; g.lineWidth = 2; g.stroke(); }
   });
-  IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id] && (!EQ[id].C || EQ[id].C.some(function (c) { return FA[id + ':' + c.n]; }))) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
-  var tx = malas.length ? 'En falla: ' + malas.join(' y ') + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
+  IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id] && (!EQ[id].C || EQ[id].C.some(APP ? function (c) { return !c.eq && c.k === 'mal'; } :function (c) { return FA[id + ':' + c.n]; }))) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
+  var tx = malas.length ? 'En falla: ' + (malas.length > 3 ? malas.slice(0, 3).join(', ') + ' y ' + (malas.length - 3) + ' más' : malas.join(' y ')) + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
 }
 requestAnimationFrame(cuadro);
 
@@ -158,19 +161,52 @@ function chips() {
 }
 function el(t, x, c) { var e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; }
 function hoja(t, arma) { var h = $('hoja'); h.innerHTML = ''; h.className = ''; h.scrollTop = 0; var a = el('h2', t); a.id = 'hT'; h.appendChild(a); arma(h); $('velo').hidden = h.hidden = false; }
-function cierra() { $('velo').hidden = $('hoja').hidden = true; medir.on = 0; }
+function cierra() { if (APP) APP.ab = ''; $('velo').hidden = $('hoja').hidden = true; medir.on = 0; }
 $('velo').onclick = cierra; addEventListener('keydown', function (e) { if (e.key === 'Escape') cierra(); });
 function pares(h, L) { var d = el('dl'); L.forEach(function (p) { d.appendChild(el('dt', p[0])); d.appendChild(el('dd', p[1])); }); h.appendChild(d); }
 function botones(h, L, sel, f) { var d = el('div', null, 'fila'); L.forEach(function (x, i) { var b = el('button', x); b.setAttribute('aria-pressed', i === sel); b.onclick = function () { f(i); }; d.appendChild(b); }); h.appendChild(d); }
 function pie(h, L) { var d = el('div', null, 'pie'); L.concat([['Cerrar', cierra]]).forEach(function (x) { var b = el('button', x[0], x[2]); b.onclick = function () { x[1](b); }; d.appendChild(b); }); h.appendChild(d); }
 function ficha(id) {
-  medir.on = 0; hoja(EQ[id].n, function (h) { var s = st(id), dn = donde(id); h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
+  if (APP) return fichaApp(id); medir.on = 0; hoja(EQ[id].n, function (h) { var s = st(id), dn = donde(id); h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
     if (s.L) { var u = el('ul', null, 'cir'); EQ[id].C.forEach(function (c, i) { var x = s.L[i], li = el('li', null, 'k-' + x.k), b = el('button'); b.appendChild(el('b', c.n)); b.appendChild(el('span', c.b)); b.appendChild(el('em', x.t)); b.onclick = function () { circuito(id, c); }; li.appendChild(b); u.appendChild(li); }); h.appendChild(u); }
     else {
       pares(h, (s.f ? [['Declarada', s.f.h]] : []).concat(s.D, [[s.viejo ? 'Último dato' : 'Hora del dato', hora(s.viejo ? 190 : 1)]], dn ? [['Se corta en', dn]] : [], T[id] ? [['Distancia aproximada', com(T[id].dist, 1) + ' m']] : []));
       h.appendChild(el('h3', 'Probar otro estado')); botones(h, EQ[id].E.map(function (x) { return x.b; }), s.f ? -1 : EQ[id].i, function (i) { delete FA[id]; EQ[id].i = i; chips(); ficha(id); });
     }
     pie(h, [s.f ? ['Marcar resuelta', function () { delete FA[id]; chips(); ficha(id); }] : ['Declarar falla', function () { s.L ? declara(id) : declara(id, null); }, 'pri']]); });
+}
+// ---------- datos de la app ----------
+function avisa(m) { m.im = 'ar-ev'; window.parent.postMessage(m, location.origin); }
+function pone(d) {
+  var N = {}; Object.keys(d || {}).forEach(function (id) { if (!/^\d{1,3}$/.test(id)) return; var x = d[id] || {}, T_ = function (v, n) { return String(v == null ? '' : v).slice(0, n || 80); }, K = function (k) { return COL[k] ? k : 'nd'; };
+    var s = { k: K(x.k), t: T_(x.t), b: T_(x.t), val: T_(x.val, 20), h: T_(x.h), p: +x.p || 0, D: (x.D || []).slice(0, 12).map(function (q) { return [T_(q[0]), T_(q[1], 220)]; }) };
+    var C = x.tipo === 'tab' ? (x.C || []).slice(0, 24).map(function (c, i) { return { n: String(i + 1), b: T_(c.b), k: K(c.k), t: T_(c.t), eq: c.e ? T_(c.e, 3) : '' }; }) : null; if (C && C.length) s.L = C;
+    N[id] = { n: T_(x.n), tab: T_(x.tab), tipo: x.tipo, i: 0, E: [s], s: s, C: C && C.length ? C : null, F: (x.F || []).slice(0, 8).map(function (f) { return T_(f); }) }; });
+  EQ = N; IDS = Object.keys(EQ); Object.keys(T).forEach(function (k) { if (!EQ[k]) { delete T[k]; if (C[k]) C[k].style.display = 'none'; } }); $('chips').innerHTML = ''; if (stream) chips(); if (APP.ab && !$('hoja').hidden && EQ[APP.ab]) fichaApp(APP.ab);
+}
+function fichaApp(id) {
+  medir.on = 0; APP.ab = id; hoja(EQ[id].n, function (h) { var e = EQ[id], s = e.s; h.className = 'k-' + s.k; h.appendChild(el('p', s.t, 'st'));
+    if (s.L) { var u = el('ul', null, 'cir'); s.L.forEach(function (c) { var li = el('li', null, 'k-' + c.k), b = el('button'); b.appendChild(el('b', c.n)); b.appendChild(el('span', c.b)); b.appendChild(el('em', c.t)); if (EQ[c.eq]) b.onclick = function () { fichaApp(c.eq); }; else b.disabled = false; li.appendChild(b); u.appendChild(li); }); h.appendChild(u); }
+    pares(h, (e.tab ? [['Se corta en', e.tab]] : []).concat(s.D));
+    var B = [['Ver ficha', function () { avisa({ e: 'ficha', id: id }); }]]; if (e.F.length) B.push(['Declarar falla', function () { declaraApp(id); }, 'pri']); pie(h, B); });
+}
+function declaraApp(id) {
+  var que = '', det = ''; APP.ab = '';
+  (function pinta() { hoja('Declarar falla', function (h) { var e = EQ[id]; if (!e) return cierra(); h.appendChild(el('p', e.n + (e.C ? ' (todo el tablero)' : ''), 'sub')); h.appendChild(el('h3', 'Qué pasa')); botones(h, e.F, e.F.indexOf(que), function (i) { que = e.F[i]; pinta(); });
+    if (/^Saltó/.test(que)) h.appendChild(el('p', 'Si ya volvió a saltar, no insistas: llama a jefatura.', 'ojo')); if (/^Calienta/.test(que)) h.appendChild(el('p', 'No abras ni toques el tablero. Llama ahora a jefatura.', 'ojo'));
+    var l = el('label', que === 'Otra falla' ? 'Cuál es la falla' : 'Detalle (opcional)', 'cam'), i = el('input'); i.maxLength = 200; i.value = det; i.oninput = function () { det = i.value; g.disabled = !listo(); }; l.appendChild(i); h.appendChild(l);
+    var m = el('p', '', 'ojo'); m.setAttribute('role', 'status'); h.appendChild(m);
+    pie(h, [['Declarar', function (b) { b.disabled = true; b.textContent = 'Guardando…'; m.textContent = ''; var n = Date.now() + '-' + Math.random().toString(36).slice(2, 8); clearTimeout(ENV && ENV.t);
+      ENV = { n: n, f: function (r) { ENV = null; if (r.ok) { if (navigator.vibrate) navigator.vibrate([20, 40, 20]); hoja('✓ Falla declarada', function (h2) { h2.className = 'k-ok'; h2.appendChild(el('p', e.n + ': ' + que, 'st')); h2.appendChild(el('p', 'Quedó en I+M con tu nombre y la hora. José y Damián la ven en su Bandeja.', 'sub')); pie(h2, []); }); } else { b.disabled = false; b.textContent = 'Declarar'; m.textContent = r.err || 'No se guardó. Intenta de nuevo.'; } } };
+      ENV.t = setTimeout(function () { if (ENV && ENV.n === n) ENV.f({ err: 'No hubo respuesta. Revisa en la ficha si quedó antes de repetir.' }); }, 45000); avisa({ e: 'falla', id: id, n: n, que: que, det: det }); }, 'pri']]);
+    var g = h.querySelector('.pie .pri'), listo = function () { return que && (que !== 'Otra falla' || det.trim()); }; g.disabled = !listo(); }); })();
+}
+if (APP) {
+  APP = { ab: '' }; document.documentElement.className = 'app'; document.querySelector('#top .demo').hidden = true;
+  var cx = document.createElement('button'); cx.textContent = 'Cerrar cámara'; cx.onclick = function () { cerrar(); avisa({ e: 'cerrar' }); }; $('top').insertBefore(cx, $('top').firstChild); var c2 = cx.cloneNode(true); c2.onclick = cx.onclick; $('ini').appendChild(c2);
+  window.addEventListener('message', function (e) { if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
+    if (e.data.im === 'cam-datos') { pone(e.data.d); if (!APP.ini) { APP.ini = 1; abrir(); } } if (e.data.im === 'cam-res' && ENV && e.data.n === ENV.n) { clearTimeout(ENV.t); ENV.f(e.data); } });
+  window.parent.postMessage({ im: 'ar-lista' }, location.origin);
 }
 function circuito(id, c) {
   hoja('Circuito ' + c.n, function (h) { var x = cir(id, c), k = id + ':' + c.n; h.className = 'k-' + x.k; h.appendChild(el('p', x.t, 'st'));
