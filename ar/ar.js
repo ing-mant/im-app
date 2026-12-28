@@ -84,7 +84,7 @@ function leido(e) {
   if (M.n % 20 === 0) { if (msm > 95 && lado > 800) { lado -= 160; msm = 0; } else if (msm < 40 && lado < Math.min(1920, Math.max(v.videoWidth, v.videoHeight))) { lado += 160; msm = 0; } }
   var visto = {};
   e.data.L.forEach(function (m) {
-    if (!EQ[m.id]) { M.raras++; return; } if (visto[m.id]) return; visto[m.id] = 1; hay = 1;
+    if (!EQ[m.id]) { M.raras++; ajena(m.id, ya); return; } if (visto[m.id]) return; visto[m.id] = 1; hay = 1;
     var p = m.c.map(aPantalla), o = T[m.id];
     if (!o) o = T[m.id] = { id: m.id, n: 0, c: p.map(function (q) { return q.slice(); }), ini: ya };
     o.d = p; o.t = ya; o.n++; o.dist = distancia(m.c);
@@ -92,6 +92,14 @@ function leido(e) {
     if (o.n >= 5) M.max[m.id] = Math.max(M.max[m.id] || 0, o.dist);
   });
   if (hay) M.con++;
+}
+// Etiqueta bien leída que esta página no usa: se dice cuál es, en vez de quedarse en «Apunta a una etiqueta». Exige 4 lecturas seguidas, para no avisar por una lectura falsa.
+var AJ = { id: 0, n: 0, t: 0 };
+function ajena(id, ya) { if (AJ.id !== id || ya - AJ.t > 1200) AJ.n = 0; AJ.id = id; AJ.n++; AJ.t = ya; }
+function ajenaTx(ya) {
+  if (AJ.n < 4 || ya - AJ.t > 2500) return '';
+  if (APP) return AJ.id < 10 ? 'La etiqueta ' + AJ.id + ' es de prueba y no corresponde a un equipo real. Usa las etiquetas desde la 10.' : 'La etiqueta ' + AJ.id + ' no tiene equipo asignado.';
+  return 'La etiqueta ' + AJ.id + ' es de un equipo real. Ábrela desde la app I+M, en «Ver con la cámara».';
 }
 function aPantalla(q) { var s = Math.max(W / v.videoWidth, H / v.videoHeight); return [(W - v.videoWidth * s) / 2 + q[0] * v.videoWidth * s, (H - v.videoHeight * s) / 2 + q[1] * v.videoHeight * s]; }
 function distancia(c) { // estimada: supone la cámara principal de un celular (unos 65° en el lado largo)
@@ -150,7 +158,7 @@ function cuadro(ya) {
     if (p.y > y + b._h + 4) { g.beginPath(); g.moveTo(p.x, y + b._h); g.lineTo(p.x, p.y); g.strokeStyle = COL[st(o.id).k]; g.lineWidth = 2; g.stroke(); }
   });
   IDS.forEach(function (id) { if (st(id).k === 'mal' && !T[id] && (!EQ[id].C || EQ[id].C.some(APP ? function (c) { return !c.eq && c.k === 'mal'; } :function (c) { return FA[id + ':' + c.n]; }))) malas.push(EQ[id].n + ' (etiqueta ' + id + ')'); });
-  var tx = malas.length ? 'En falla: ' + (malas.length > 3 ? malas.slice(0, 3).join(', ') + ' y ' + (malas.length - 3) + ' más' : malas.join(' y ')) + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
+  var tx = malas.length ? 'En falla: ' + (malas.length > 3 ? malas.slice(0, 3).join(', ') + ' y ' + (malas.length - 3) + ' más' : malas.join(' y ')) + '. Búscalo con la cámara.' : Object.keys(T).length ? '' : 'Apunta a una etiqueta'; if (!Object.keys(T).length) tx = ajenaTx(ya) || tx; if ($('guia')._t !== tx) { $('guia')._t = tx; $('guia').textContent = tx; $('guia').hidden = !tx; }
 }
 requestAnimationFrame(cuadro);
 
