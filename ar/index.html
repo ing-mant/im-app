@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<title>I+M · Prueba de cámara</title>
-<meta name="theme-color" content="#0e1112">
+<title>I+M</title>
+<meta name="theme-color" content="#101c28">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self' blob: mediastream:; connect-src 'self'">
 <link rel="icon" type="image/svg+xml" href="../icono.svg">
 <link rel="stylesheet" href="ar.css">
@@ -14,27 +14,19 @@
 <body>
 <video id="v" playsinline muted autoplay></video>
 <canvas id="c"></canvas>
-<div id="cards"></div>
-
-<header id="top" hidden>
-  <span class="demo">Datos de ejemplo</span>
-  <span class="sp"></span>
-  <button id="bLuz" hidden aria-pressed="false">Linterna</button>
-  <button id="bMed">Medición</button>
-</header>
-<p id="guia" hidden role="status"></p>
-<nav id="chips" hidden aria-label="Equipos de ejemplo"></nav>
-
+<div id="rot" aria-hidden="true"></div>
+<header id="top" hidden></header>
+<div id="abajo" hidden>
+  <div id="otros" role="group" aria-label="Otros equipos a la vista"></div>
+  <section id="foco" aria-live="polite"></section>
+</div>
 <section id="ini">
   <img src="../icono.svg" alt="" width="64" height="64">
-  <h1>Ver equipos con la cámara</h1>
-  <p>Apunta a una etiqueta y verás el estado del equipo encima.</p>
-  <button id="bGo" class="pri">Abrir cámara</button>
+  <h1 id="iT">Uso interno</h1>
+  <p id="iP">Esta página solo funciona dentro de la app, con sesión iniciada.</p>
+  <button id="bGo" class="pri" hidden>Abrir cámara</button>
   <p id="err" role="alert" hidden></p>
-  <a href="etiquetas.pdf" target="_blank" rel="noopener">Etiquetas para imprimir</a>
-  <p class="nota">Es una prueba con datos de ejemplo. El video no se graba ni sale del teléfono.</p>
 </section>
-
 <div id="velo" hidden></div>
 <section id="hoja" role="dialog" aria-modal="true" aria-labelledby="hT" hidden></section>
 <script src="ar.js"></script>
