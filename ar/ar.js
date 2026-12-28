@@ -84,7 +84,7 @@ function leido(e) {
   if (M.n % 20 === 0) { if (msm > 95 && lado > 800) { lado -= 160; msm = 0; } else if (msm < 40 && lado < Math.min(1920, Math.max(v.videoWidth, v.videoHeight))) { lado += 160; msm = 0; } }
   var visto = {};
   e.data.L.forEach(function (m) {
-    if (!EQ[m.id]) { M.raras++; ajena(m.id, ya); return; } if (visto[m.id]) return; visto[m.id] = 1; hay = 1;
+    if (!EQ[m.id]) { M.raras++; if (m.id !== 97 && m.id !== 129 && m.id !== 160) ajena(m.id, ya); return; } if (visto[m.id]) return; visto[m.id] = 1; hay = 1;
     var p = m.c.map(aPantalla), o = T[m.id];
     if (!o) o = T[m.id] = { id: m.id, n: 0, c: p.map(function (q) { return q.slice(); }), ini: ya };
     o.d = p; o.t = ya; o.n++; o.dist = distancia(m.c);
