@@ -8,3 +8,6 @@ Portal de proveedores instalable (mismo ícono). Enlace personal: `https://ing-m
 
 ## ar/
 Cámara con etiquetas impresas. Abierta directo es una prueba con datos de ejemplo; abierta desde la app dibuja lo que la app le pasa por mensaje mientras está abierta (se revisa el origen). No trae nombres ni lugares, no guarda nada y no se comunica con ningún servidor. El video se procesa en el teléfono y no se envía. `aruco.js` es js-aruco2 (licencia MIT, en el encabezado del archivo).
+
+## Al cambiar index.html
+Subir el número de `CACHE` en `sw.js`: en Android y Windows la página de entrada se abre desde la copia guardada y solo se renueva con ese número. `entrada.js` no lo necesita.

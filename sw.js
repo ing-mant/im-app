@@ -1,8 +1,12 @@
 // Service worker mínimo: hace instalable la app y guarda solo esta página de entrada y sus íconos.
 // La app de Google nunca se guarda aquí (siempre se pide en vivo).
-var CACHE = 'im-app-v7';
+var CACHE = 'im-app-v8';
 var ARCHIVOS = ['./', './index.html', './entrada.js', './manifest.json', './icono-192.png', './icono-512.png', './apple-touch-icon.png', './favicon-32.png', './icono.svg'];
-self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS.map(function (a) { return new Request(a, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
+// 28-12-2026: la página de entrada sale directo de la copia guardada, SIN despertar este archivo. Si Android demora o traba este proceso, antes no se
+// dibujaba nada y quedaba el ícono quieto (S24). Si la copia no está, Chrome la pide a la red. Donde no existe addRoutes (Safari) sigue rapido().
+// OJO: por esto, todo cambio en index.html exige subir el número de CACHE; si no, los equipos siguen con la anterior.
+function rutas(e) { try { if (e.addRoutes) return Promise.resolve(e.addRoutes([{ condition: { urlPattern: { pathname: '/im-app/', search: '' }, requestMode: 'navigate' }, source: { cacheName: CACHE } }])).catch(function () {}); } catch (x) {} return Promise.resolve(); }
+self.addEventListener('install', function (e) { e.waitUntil(rutas(e)); e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS.map(function (a) { return new Request(a, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {
   var u = new URL(e.request.url);
