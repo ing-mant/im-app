@@ -124,7 +124,7 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
     if (deGoogle && e.data && e.data.im === 'cod-set' && /^[0-9a-f]{12}$/.test(e.data.c) && typeof e.data.app === 'string' && typeof e.data.css === 'string' && e.data.app.length < 12e6) {
       var nv = { c: e.data.c, css: e.data.css, app: e.data.app };
       base('readwrite', function (o) { return o.put(nv, 'v'); }).then(function (q) { if (!q) return; COD = nv.c; sinLigera = false; codP = Promise.resolve(nv); try { localStorage.setItem('codRev', COD); } catch (x) {} }); }
-    if (deGoogle && e.data && e.data.im === 'listo') { appWin = e.source; carga.classList.add('off'); ir.hidden = true; clearTimeout(tCarga); clearTimeout(tLenta); clearTimeout(tVivo); intentos = 0; ping(); }
+    if (deGoogle && e.data && e.data.im === 'listo') { appWin = e.source; carga.classList.add('off'); ir.hidden = true; clearTimeout(tCarga); clearTimeout(tLenta); clearTimeout(tVivo); intentos = 0; ping(); if (avAbrir) { avAbrir = false; avPasa({ im: 'senal-abrir' }); } }
     if (deGoogle && e.data && e.data.im === 'pong') { conPing = true; if (esperaPong) { clearTimeout(esperaPong.a); clearTimeout(esperaPong.b); esperaPong = null; } }
     if (deGoogle && e.data && e.data.im === 'recargar' && ok) { cargar(); }
     // cámara (27-12-2026): Google no deja usarla en su marco; se abre la página ar/ encima. Aquí nada se guarda: solo se pasan los mensajes entre la app y la cámara.
@@ -135,8 +135,40 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
       if (e.data.im === 'ar-lista') { camPasa({ im: 'cam-datos', d: cam.d }); camAvisa({ e: 'ok' }); }
       if (e.data.im === 'ar-ev' && /^(cerrar|ficha|falla|estado|fs|vuelve)$/.test(e.data.e)) camAvisa({ e: e.data.e, id: e.data.id, n: e.data.n, que: e.data.que, det: e.data.det, fs: e.data.fs === 1 ? 1 : 0 });
     }
+    if (deGoogle && e.data && e.data.im === 'push-ver') avVer(e.data, e.source, e.origin);
+    if (deGoogle && e.data && e.data.im === 'push-pedir') avPedir(e.data, e.source, e.origin);
+    if (deGoogle && e.data && e.data.im === 'push-quitar') avSub().then(function (s) { return s && s.unsubscribe(); }).catch(function () {}).then(function () { avResp(e.data.n, e.source, e.origin, {}); });
     if (deGoogle && e.data && e.data.im === 'vp') { vistaRevisar(); if (e.data.rep) repintar(); clearTimeout(tCese); tCese = setTimeout(repintar, 2600); } // la app avisa que se está escribiendo
   });
+  // ---- 28-12-2026: avisos push ----
+  // La suscripción vive aquí (el marco de Google no puede). La app entrega la clave pública, firma y registra el equipo; esta página no guarda nada.
+  var avOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, avAbrir = /[?&]senal=1/.test(location.search);
+  if (avAbrir) try { history.replaceState(null, '', location.pathname); } catch (x) {}
+  function avPasa(m) { if (appWin) try { appWin.postMessage(m, '*'); } catch (x) {} }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (!e.data || e.data.im !== 'senal' && e.data.im !== 'senal-abrir') return; if (e.data.im === 'senal-abrir' && !carga.classList.contains('off')) { avAbrir = true; return; } avPasa(e.data); });
+  function avResp(n, src, org, r) { r.im = 'push-res'; r.n = n; try { src.postMessage(r, org); } catch (x) {} }
+  function avSub() { return avOk ? navigator.serviceWorker.ready.then(function (g) { return g.pushManager.getSubscription(); }) : Promise.resolve(null); }
+  function avEst(s) { return { sop: true, perm: avOk ? Notification.permission : '', sub: s ? s.toJSON() : null }; }
+  function avVer(m, src, org) {
+    if (!avOk) { avResp(m.n, src, org, esIOS ? { sop: true, ios: true } : { sop: false, err: 'Este navegador no permite avisos. En Android usa Chrome.' }); return; }
+    avSub().then(function (s) { avResp(m.n, src, org, avEst(s)); }, function () { avResp(m.n, src, org, avEst(null)); });
+  }
+  function avPedir(m, src, org) { // el permiso exige un toque en ESTA página: por eso el botón se muestra aquí
+    if (!avOk || !/^[A-Za-z0-9_-]{80,100}$/.test(m.pub)) { avResp(m.n, src, org, { err: 'Este equipo no permite avisos.' }); return; }
+    var c = document.createElement('div'), t = document.createElement('p'), b = document.createElement('button'), z = document.createElement('button'), fin = function (r) { c.remove(); avResp(m.n, src, org, r); };
+    c.style.cssText = 'position:fixed;inset:0;z-index:9;background:rgba(10,20,22,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center'; c.setAttribute('role', 'dialog'); c.id = 'avCaja';
+    t.textContent = 'Toca «Permitir» y luego acepta las notificaciones cuando el equipo pregunte.'; t.style.cssText = 'max-width:30ch;font-size:19px;line-height:1.4;margin:0;color:#fff';
+    b.textContent = 'Permitir'; z.textContent = 'Ahora no'; [b, z].forEach(function (x, i) { x.type = 'button'; x.style.cssText = 'font:600 18px system-ui,sans-serif;min-height:56px;min-width:220px;border-radius:14px;cursor:pointer;' + (i ? 'background:none;color:#fff;border:1.5px solid #7cc4c8' : 'background:#7cc4c8;color:#0e2326;border:0'); });
+    z.onclick = function () { fin({ err: 'No se activó.' }); };
+    b.onclick = function () {
+      b.disabled = true; Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') { fin({ perm: p, err: 'El equipo no dio permiso. Actívalo en Ajustes, en las notificaciones de la app I+M.' }); return; }
+        var u = ub64(m.pub.replace(/-/g, '+').replace(/_/g, '/')); t.textContent = 'Activando…';
+        return navigator.serviceWorker.ready.then(function (g) { var op = { userVisibleOnly: true, applicationServerKey: u }; return g.pushManager.subscribe(op).catch(function () { return g.pushManager.getSubscription().then(function (s) { return s && s.unsubscribe(); }).then(function () { return g.pushManager.subscribe(op); }); }); }).then(function (s) { fin(avEst(s)); });
+      }).catch(function () { fin({ err: 'No se pudo activar. Revisa la señal e intenta otra vez.' }); });
+    };
+    c.append(t, b, z); document.body.appendChild(c); b.focus();
+  }
   // ---- v5.04: la pantalla no se «sube» al escribir ----
   // En iPad/iPhone, al escribir dentro de la app (sobre todo con teclado físico), Safari corría TODA esta página hacia arriba:
   // la ventana quedaba pegada arriba y el resto de la pantalla en negro. Aquí la página nunca queda corrida: se devuelve a su

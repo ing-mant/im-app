@@ -1,6 +1,6 @@
 // Service worker mínimo: hace instalable la app y guarda solo esta página de entrada y sus íconos.
 // La app de Google nunca se guarda aquí (siempre se pide en vivo).
-var CACHE = 'im-app-v6';
+var CACHE = 'im-app-v7';
 var ARCHIVOS = ['./', './index.html', './entrada.js', './manifest.json', './icono-192.png', './icono-512.png', './apple-touch-icon.png', './favicon-32.png', './icono.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS.map(function (a) { return new Request(a, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
@@ -24,3 +24,17 @@ function rapido(e, clave) {
   var espera = new Promise(function (res) { setTimeout(res, 300); }).then(function () { return copia; }).then(function (r) { return r || red; });
   return Promise.race([red.catch(function () { return copia.then(function (r) { return r || Response.error(); }); }), espera]).catch(function () { return Response.error(); });
 }
+
+// 28-12-2026: avisos push. El texto llega cifrado hasta este equipo y aquí solo se muestra; este archivo no conoce equipos ni lugares.
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data.json(); } catch (x) {}
+  var malo = !!d.e, T = String(d.t || 'Aviso de I+M'), o = { body: String(d.b || 'Abre la app para ver el detalle.'), tag: String(d.g || 'im'), renotify: true, requireInteraction: malo, icon: 'icono-192.png', timestamp: +d.h || Date.now(), vibrate: malo ? [300, 120, 300, 120, 600] : [120], data: { senal: 1 } };
+  e.waitUntil(Promise.all([self.registration.showNotification(T, o), self.clients.matchAll({ type: 'window' }).then(function (L) { L.forEach(function (c) { c.postMessage({ im: 'senal', d: { t: T, b: o.body, g: o.tag, e: malo ? 1 : 0, s: d.s, h: +d.h || 0 } }); }); })]));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (L) {
+    var c = L.filter(function (x) { return /\/im-app\/(index\.html)?(\?|#|$)/.test(x.url); })[0]; if (!c) return self.clients.openWindow('./?senal=1');
+    c.postMessage({ im: 'senal-abrir' }); return c.focus();
+  }));
+});
