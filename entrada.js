@@ -135,7 +135,7 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
       if (e.data.im === 'ar-lista') { camPasa({ im: 'cam-datos', d: cam.d }); camAvisa({ e: 'ok' }); }
       if (e.data.im === 'ar-ev' && /^(cerrar|ficha|falla|estado)$/.test(e.data.e)) camAvisa({ e: e.data.e, id: e.data.id, n: e.data.n, que: e.data.que, det: e.data.det, fs: e.data.fs === 1 ? 1 : 0 });
     }
-    if (deGoogle && e.data && e.data.im === 'vp') { vistaRevisar(); } // la app avisa que se está escribiendo
+    if (deGoogle && e.data && e.data.im === 'vp') { vistaRevisar(); if (e.data.rep) repintar(); clearTimeout(tCese); tCese = setTimeout(repintar, 2600); } // la app avisa que se está escribiendo
   });
   // ---- v5.04: la pantalla no se «sube» al escribir ----
   // En iPad/iPhone, al escribir dentro de la app (sobre todo con teclado físico), Safari corría TODA esta página hacia arriba:
@@ -151,6 +151,11 @@ cargo = true; if (appWin) { if (appWin.closed) cargar('Reconectando…'); return
     raiz.style.setProperty('--vt', Math.round(off) + 'px');
     raiz.style.setProperty('--vh', H - h > 80 ? Math.round(h) + 'px' : '100%');
   }
+  // 28-12-2026: al cerrar una ventana en el iPad, Safari a veces deja el marco sin dibujar (todo negro) hasta salir de la app y volver. La app avisa al
+  // cerrar y aquí se obliga a dibujarlo de nuevo: no recarga nada ni se nota.
+  // Con una ventana abierta la app avisa cada 2 s: si los avisos cesan (tCese), la ventana se cerró, y también se dibuja de nuevo.
+  var tRep = null, tCese = null;
+  function repintar() { if (!esIOS || document.hidden) return; clearTimeout(tRep); var f = fr; f.style.transform = 'translateZ(0)'; tRep = setTimeout(function () { f.style.transform = ''; }, 120); }
   function vistaRevisar() { vistaAjustar(); clearTimeout(vT1); clearTimeout(vT2); clearTimeout(vT3); vT1 = setTimeout(vistaAjustar, 80); vT2 = setTimeout(vistaAjustar, 300); vT3 = setTimeout(vistaAjustar, 700); }
   if (vv) { vv.addEventListener('resize', vistaRevisar); vv.addEventListener('scroll', vistaRevisar); }
   window.addEventListener('scroll', vistaRevisar, { passive: true }); window.addEventListener('resize', vistaRevisar); window.addEventListener('orientationchange', vistaRevisar);
