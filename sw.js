@@ -1,6 +1,6 @@
 // Service worker mínimo: hace instalable la app y guarda solo esta página de entrada y sus íconos.
 // La app de Google nunca se guarda aquí (siempre se pide en vivo).
-var CACHE = 'im-app-v9';
+var CACHE = 'im-app-v10';
 var ARCHIVOS = ['./', './index.html', './entrada.js', './manifest.json', './icono-192.png', './icono-512.png', './apple-touch-icon.png', './favicon-32.png', './icono.svg'];
 // 28-12-2026: la página de entrada sale directo de la copia guardada, SIN despertar este archivo. Si Android demora o traba este proceso, antes no se
 // dibujaba nada y quedaba el ícono quieto (S24). Si la copia no está, Chrome la pide a la red. Donde no existe addRoutes (Safari) sigue rapido().
